@@ -199,24 +199,33 @@ onAuthStateChanged(auth,async u=>{
   await loadComics();
 });
 
-async function loadComics(){
-  try{
-    const snap=await getDocs(collection(db,"comics"));
-    comics=snap.docs.map(d=>({id:d.id,...d.data()}));
-    episodes={};
-    for(const c of comics){
-      const es=await getDocs(collection(db,"comics",c.id,"episodes"));
-      episodes[c.id]=es.docs.map(d=>({id:d.id,...d.data()}));
+async function uploadImage(file, folder) {
+  const formData = new FormData();
+
+  formData.append("file", file);
+  formData.append("upload_preset", "rqueen_upload");
+  formData.append("folder", "rqueen-comics/" + folder);
+
+  const response = await fetch(
+    "https://api.cloudinary.com/v1_1/tvucuxmt/image/upload",
+    {
+      method: "POST",
+      body: formData
     }
-    renderComics();
-    renderManage();
-    populateSelect();
-    if(isAdmin)loadRequests();
-  }catch(e){
-    console.error(e);
-    $("comicGrid").innerHTML="<p>Unable to load comics. Check Firebase settings.</p>";
+  );
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.error?.message || "Image upload failed");
   }
+
+  return {
+    url: data.secure_url,
+    path: data.public_id
+  };
 }
+
 
 window.setFilter=(f,b)=>{
   filter=f;
