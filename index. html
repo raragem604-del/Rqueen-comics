@@ -1,0 +1,443 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RQueen Comics</title>
+<style>
+:root{--bg:#100d18;--panel:#21192b;--pink:#ed65ad;--text:#fff;--muted:#c6b5cf}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,sans-serif}
+header{position:sticky;top:0;z-index:5;background:#1b1425;padding:15px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #35243d}
+.logo{font-size:22px;font-weight:bold;color:#ff9fd5}
+button{border:0;padding:11px 15px;border-radius:9px;background:var(--pink);color:#fff;font-weight:bold;cursor:pointer;margin:3px}
+button:hover{opacity:.85}
+.alt{background:#46344f}
+.danger{background:#a83252}
+input,textarea,select{width:100%;background:#171220;color:white;padding:12px;border:1px solid #49354f;border-radius:8px;margin:7px 0}
+textarea{min-height:100px}
+.hero{text-align:center;padding:38px 18px;background:linear-gradient(130deg,#60264f,#28182f)}
+.hero h1{color:#ffaddb}
+.container{max-width:1100px;margin:auto;padding:18px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.card,.panel{background:var(--panel);border-radius:14px;border:1px solid #382940;overflow:hidden}
+.card img{width:100%;height:230px;object-fit:cover;background:#30243b}
+.cardbody{padding:12px}
+.card p{color:var(--muted);font-size:14px}
+.tag{display:inline-block;padding:6px;border-radius:7px;font-size:12px;margin:5px 0}
+.free{background:#164b39;color:#b5ffd8}
+.paid{background:#5a4019;color:#ffe1a2}
+.panel{padding:17px;margin:15px 0}
+.hidden{display:none!important}
+.modal{position:fixed;z-index:10;inset:0;background:#000c;display:flex;align-items:center;justify-content:center;padding:12px}
+.modalbox{background:var(--panel);padding:18px;border-radius:15px;width:100%;max-width:550px;max-height:92vh;overflow:auto}
+.page{width:100%;margin:10px auto;display:block}
+.small{font-size:13px;color:var(--muted)}
+hr{border:0;border-top:1px solid #49354f;margin:15px 0}
+footer{text-align:center;color:#aaa;padding:30px}
+.filters{display:flex;flex-wrap:wrap;gap:5px;margin:12px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>*{flex:1}
+@media(min-width:700px){.grid{grid-template-columns:repeat(4,1fr)}.card img{height:300px}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">♛ RQueen Comics</div>
+  <div>
+    <button onclick="openAuth()">Login</button>
+    <button class="alt hidden" id="adminBtn" onclick="showAdmin()">Admin</button>
+  </div>
+</header>
+
+<section class="hero">
+  <h1>RQueen Comics ♡</h1>
+  <p>Discover stories. Read comics. Unlock your imagination.</p>
+</section>
+
+<main class="container">
+  <input id="search" placeholder="Search comics..." oninput="renderComics()">
+
+  <div class="filters">
+    <button onclick="setFilter('all',this)">All</button>
+    <button onclick="setFilter('free',this)">Free</button>
+    <button onclick="setFilter('premium',this)">Premium</button>
+  </div>
+
+  <div id="comicGrid" class="grid"></div>
+
+  <section id="adminSection" class="hidden">
+    <div class="panel">
+      <h2>♛ Admin Dashboard</h2>
+      <p id="adminStatus"></p>
+      <button class="alt" onclick="hideAdmin()">Close dashboard</button>
+
+      <hr>
+      <h3>Create comic</h3>
+      <input id="newTitle" placeholder="Comic title">
+      <textarea id="newDescription" placeholder="Comic description"></textarea>
+      <label>Comic cover image</label>
+      <input type="file" id="newCover" accept="image/*">
+      <button onclick="createComic()">Publish comic</button>
+
+      <hr>
+      <h3>Add episode</h3>
+      <select id="comicChoice"></select>
+      <input id="epTitle" placeholder="Episode title / number">
+      <select id="epPrice">
+        <option value="0">Free</option>
+        <option value="500">Premium - 500 TZS</option>
+      </select>
+      <label>Choose comic page images</label>
+      <input type="file" id="epFiles" accept="image/*" multiple>
+      <button onclick="createEpisode()">Publish episode</button>
+
+      <hr>
+      <h3>Manage comics</h3>
+      <div id="manageComics"></div>
+
+      <hr>
+      <h3>Payment requests</h3>
+      <p class="small">Review payment requests. Confirm payment outside the website before approving access.</p>
+      <div id="paymentRequests"></div>
+
+      <hr>
+      <button class="danger" onclick="logout()">Logout</button>
+    </div>
+  </section>
+</main>
+
+<div id="authModal" class="modal hidden">
+  <div class="modalbox">
+    <h2>Account</h2>
+    <input id="email" type="email" placeholder="Email address">
+    <input id="password" type="password" placeholder="Password">
+    <button onclick="login()">Login</button>
+    <button class="alt" onclick="register()">Create account</button>
+    <hr>
+    <button class="alt" onclick="closeAuth()">Close</button>
+  </div>
+</div>
+
+<div id="readerModal" class="modal hidden">
+  <div class="modalbox">
+    <button class="alt" onclick="closeReader()">Close reader</button>
+    <div id="readerContent"></div>
+  </div>
+</div>
+
+<footer>© 2026 RQueen Comics</footer>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,addDoc,getDocs,deleteDoc,doc,setDoc,getDoc,query,orderBy} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getStorage,ref,uploadBytes,getDownloadURL,deleteObject} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+
+/* 1. REPLACE THIS WITH YOUR FIREBASE CONFIG */
+const firebaseConfig={
+  apiKey:"YOUR_API_KEY",
+  authDomain:"YOUR_PROJECT.firebaseapp.com",
+  projectId:"YOUR_PROJECT_ID",
+  storageBucket:"YOUR_PROJECT.appspot.com",
+  messagingSenderId:"YOUR_SENDER_ID",
+  appId:"YOUR_APP_ID"
+};
+
+/* 2. REPLACE WITH YOUR ADMIN EMAIL */
+const ADMIN_EMAIL="YOUR_EMAIL_HERE";
+
+const app=initializeApp(firebaseConfig);
+const auth=getAuth(app);
+const db=getFirestore(app);
+const storage=getStorage(app);
+
+let comics=[];
+let episodes={};
+let filter="all";
+let user=null;
+let isAdmin=false;
+
+const $=id=>document.getElementById(id);
+
+window.openAuth=()=> $("authModal").classList.remove("hidden");
+window.closeAuth=()=> $("authModal").classList.add("hidden");
+window.showAdmin=()=> $("adminSection").classList.remove("hidden");
+window.hideAdmin=()=> $("adminSection").classList.add("hidden");
+window.closeReader=()=> $("readerModal").classList.add("hidden");
+
+window.register=async()=>{
+  try{
+    await createUserWithEmailAndPassword(auth,$("email").value,$("password").value);
+    closeAuth();
+    alert("Account created successfully!");
+  }catch(e){alert(e.message)}
+};
+
+window.login=async()=>{
+  try{
+    await signInWithEmailAndPassword(auth,$("email").value,$("password").value);
+    closeAuth();
+    alert("Login successful!");
+  }catch(e){alert(e.message)}
+};
+
+window.logout=async()=>{
+  await signOut(auth);
+  hideAdmin();
+  alert("Logged out");
+};
+
+onAuthStateChanged(auth,async u=>{
+  user=u;
+  isAdmin=!!u&&u.email?.toLowerCase()===ADMIN_EMAIL.toLowerCase();
+  $("adminBtn").classList.toggle("hidden",!isAdmin);
+  $("adminSection").classList.add("hidden");
+  if(isAdmin)$("adminStatus").textContent="Admin logged in: "+u.email;
+  await loadComics();
+});
+
+async function loadComics(){
+  try{
+    const snap=await getDocs(collection(db,"comics"));
+    comics=snap.docs.map(d=>({id:d.id,...d.data()}));
+    episodes={};
+    for(const c of comics){
+      const es=await getDocs(collection(db,"comics",c.id,"episodes"));
+      episodes[c.id]=es.docs.map(d=>({id:d.id,...d.data()}));
+    }
+    renderComics();
+    renderManage();
+    populateSelect();
+    if(isAdmin)loadRequests();
+  }catch(e){
+    console.error(e);
+    $("comicGrid").innerHTML="<p>Unable to load comics. Check Firebase settings.</p>";
+  }
+}
+
+window.setFilter=(f,b)=>{
+  filter=f;
+  renderComics();
+};
+
+window.renderComics=()=>{
+  const q=$("search").value.toLowerCase();
+  $("comicGrid").innerHTML="";
+  const list=comics.filter(c=>{
+    const text=(c.title+" "+(c.description||"")).toLowerCase();
+    const match=text.includes(q);
+    const hasPremium=(episodes[c.id]||[]).some(e=>e.price>0);
+    const hasFree=(episodes[c.id]||[]).some(e=>e.price===0);
+    return match&&(filter==="all"||(filter==="free"&&hasFree)||(filter==="premium"&&hasPremium));
+  });
+
+  if(!list.length){
+    $("comicGrid").innerHTML="<p>No comics found.</p>";
+    return;
+  }
+
+  list.forEach(c=>{
+    const es=episodes[c.id]||[];
+    const div=document.createElement("div");
+    div.className="card";
+    div.innerHTML=`
+      <img src="${safeURL(c.cover)}" alt="Comic cover">
+      <div class="cardbody">
+      <h3>${esc(c.title)}</h3>
+      <p>${esc(c.description||"")}</p>
+      <p>${es.length} episode(s)</p>
+      <button onclick="openComic('${c.id}')">Read</button>
+      </div>`;
+    $("comicGrid").appendChild(div);
+  });
+};
+
+window.openComic=async id=>{
+  const c=comics.find(x=>x.id===id);
+  if(!c)return;
+  const es=episodes[id]||[];
+  $("readerContent").innerHTML=`<h2>${esc(c.title)}</h2><p>${esc(c.description||"")}</p>`;
+  for(const e of es){
+    const div=document.createElement("div");
+    div.className="panel";
+    div.innerHTML=`
+      <h3>${esc(e.title)}</h3>
+      <span class="tag ${e.price===0?"free":"paid"}">${e.price===0?"FREE":"PREMIUM "+e.price+" TZS"}</span>
+      <button onclick="readEpisode('${id}','${e.id}')">Open episode</button>`;
+    $("readerContent").appendChild(div);
+  }
+  $("readerModal").classList.remove("hidden");
+};
+
+window.readEpisode=async(comicId,epId)=>{
+  const e=(episodes[comicId]||[]).find(x=>x.id===epId);
+  if(!e)return;
+
+  if(e.price>0){
+    if(!user){
+      alert("Please login to request premium access.");
+      openAuth();
+      return;
+    }
+    const unlockRef=doc(db,"unlocks",user.uid+"_"+epId);
+    const unlocked=await getDoc(unlockRef);
+    if(!unlocked.exists()){
+      const requestId=user.uid+"_"+epId;
+      await setDoc(doc(db,"paymentRequests",requestId),{
+        uid:user.uid,email:user.email,comicId,epId,
+        episodeTitle:e.title,price:e.price,status:"pending"
+      });
+      alert("Premium episode: "+e.price+" TZS.\nYour payment request has been recorded. Contact the website owner to arrange payment. Access is not unlocked until payment is confirmed.");
+      return;
+    }
+  }
+
+  $("readerContent").innerHTML=`<h2>${esc(e.title)}</h2>`;
+  (e.pages||[]).forEach(url=>{
+    const img=document.createElement("img");
+    img.className="page";
+    img.src=url;
+    img.loading="lazy";
+    $("readerContent").appendChild(img);
+  });
+};
+
+async function uploadFile(file,path){
+  const r=ref(storage,path);
+  await uploadBytes(r,file);
+  return await getDownloadURL(r);
+}
+
+window.createComic=async()=>{
+  if(!isAdmin){alert("Admin only");return;}
+  try{
+    const title=$("newTitle").value.trim();
+    const description=$("newDescription").value.trim();
+    const file=$("newCover").files[0];
+    if(!title||!file){alert("Enter a title and choose a cover");return;}
+    const cover=await uploadFile(file,"covers/"+Date.now()+"_"+file.name);
+    await addDoc(collection(db,"comics"),{title,description,cover,createdAt:Date.now()});
+    $("newTitle").value="";
+    $("newDescription").value="";
+    $("newCover").value="";
+    await loadComics();
+    alert("Comic published!");
+  }catch(e){alert(e.message)}
+};
+
+window.createEpisode=async()=>{
+  if(!isAdmin){alert("Admin only");return;}
+  try{
+    const comicId=$("comicChoice").value;
+    const title=$("epTitle").value.trim();
+    const price=Number($("epPrice").value);
+    const files=[...$("epFiles").files];
+    if(!comicId||!title||!files.length){alert("Select a comic, enter a title and choose pages.");return;}
+    const pages=[];
+    for(const f of files){
+      const url=await uploadFile(f,"pages/"+Date.now()+"_"+f.name);
+      pages.push(url);
+    }
+    await addDoc(collection(db,"comics",comicId,"episodes"),{title,price,pages,createdAt:Date.now()});
+    $("epTitle").value="";
+    $("epFiles").value="";
+    await loadComics();
+    alert("Episode published!");
+  }catch(e){alert(e.message)}
+};
+
+function populateSelect(){
+  $("comicChoice").innerHTML="";
+  comics.forEach(c=>{
+    const o=document.createElement("option");
+    o.value=c.id;o.textContent=c.title;
+    $("comicChoice").appendChild(o);
+  });
+}
+
+function renderManage(){
+  $("manageComics").innerHTML="";
+  comics.forEach(c=>{
+    const div=document.createElement("div");
+    div.className="panel";
+    div.innerHTML=`<b>${esc(c.title)}</b><br>
+    <button class="danger" onclick="deleteComic('${c.id}')">Delete comic</button>`;
+    const list=episodes[c.id]||[];
+    list.forEach(e=>{
+      const ep=document.createElement("div");
+      ep.innerHTML=`<p>${esc(e.title)} (${e.price===0?"Free":e.price+" TZS"}) <button class="danger" onclick="deleteEpisode('${c.id}','${e.id}')">Delete episode</button></p>`;
+      div.appendChild(ep);
+    });
+    $("manageComics").appendChild(div);
+  });
+}
+
+window.deleteComic=async id=>{
+  if(!isAdmin)return;
+  if(!confirm("Delete this comic and its episodes?"))return;
+  try{
+    for(const e of episodes[id]||[]){
+      await deleteDoc(doc(db,"comics",id,"episodes",e.id));
+    }
+    await deleteDoc(doc(db,"comics",id));
+    await loadComics();
+  }catch(e){alert(e.message)}
+};
+
+window.deleteEpisode=async(c,e)=>{
+  if(!isAdmin)return;
+  if(!confirm("Delete episode?"))return;
+  try{
+    await deleteDoc(doc(db,"comics",c,"episodes",e));
+    await loadComics();
+  }catch(err){alert(err.message)}
+};
+
+async function loadRequests(){
+  if(!isAdmin)return;
+  try{
+    const snap=await getDocs(collection(db,"paymentRequests"));
+    $("paymentRequests").innerHTML="";
+    snap.docs.forEach(d=>{
+      const r=d.data();
+      const div=document.createElement("div");
+      div.className="panel";
+      div.innerHTML=`<p>${esc(r.email||r.uid)}</p>
+      <p>${esc(r.episodeTitle||"Episode")} – ${r.price} TZS</p>
+      <p>Status: ${esc(r.status||"pending")}</p>`;
+      if(r.status==="pending"){
+        const b=document.createElement("button");
+        b.textContent="Confirm payment & unlock";
+        b.onclick=()=>approveRequest(d.id,r);
+        div.appendChild(b);
+      }
+      $("paymentRequests").appendChild(div);
+    });
+  }catch(e){console.error(e)}
+}
+
+async function approveRequest(id,r){
+  if(!isAdmin)return;
+  if(!confirm("Confirm you have received payment before unlocking?"))return;
+  try{
+    await setDoc(doc(db,"unlocks",r.uid+"_"+r.epId),{
+      uid:r.uid,epId:r.epId,comicId:r.comicId,approved:true
+    });
+    await setDoc(doc(db,"paymentRequests",id),{status:"approved"},{merge:true});
+    await loadRequests();
+    alert("Access unlocked!");
+  }catch(e){alert(e.message)}
+}
+
+function esc(s){
+  return String(s||"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+}
+function safeURL(s){
+  return esc(s);
+}
+</script>
+</body>
+</html>
